@@ -28,6 +28,11 @@
 
 - `WinFormsApp1/Form1.cs` - логіка роботи застосунку;
 - `WinFormsApp1/Form1.Designer.cs` - графічний інтерфейс;
+- `WinFormsApp1/Controls/` - власні елементи керування;
+- `WinFormsApp1/Data/` - початкові питання для опитування;
+- `WinFormsApp1/Models/` - моделі питань та відповідей;
+- `WinFormsApp1/Services/` - робота зі станом опитування, перевіркою і файлом;
+- `WinFormsApp1/Themes/` - налаштування світлої і темної теми;
 - `WinFormsApp1/Program.cs` - точка входу в програму;
 - `WinFormsApp1/WinFormsApp1.csproj` - файл проєкту.
 

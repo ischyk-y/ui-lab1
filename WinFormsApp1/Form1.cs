@@ -1,151 +1,119 @@
 using System;
-using System.IO;
-using System.Diagnostics;
-using System.Drawing;
 using System.Windows.Forms;
+using WinFormsApp1.Data;
+using WinFormsApp1.Models;
+using WinFormsApp1.Services;
+using WinFormsApp1.Themes;
 
 namespace WinFormsApp1
 {
     public partial class Form1 : Form
     {
-        int index = 0;
-
-        string[] questions =
-        {
-            "Як вас звати?",
-            "Скільки вам років?",
-            "Оберіть улюблений колір:"
-        };
-
-        string answers = "";
-        string selectedColor = "";
-        bool darkMode = false;
+        private readonly SurveySession surveySession;
+        private readonly ResultFileService resultFileService = new ResultFileService();
+        private readonly ThemeManager themeManager = new ThemeManager();
 
         public Form1()
         {
+            surveySession = new SurveySession(SurveyQuestions.Create());
             InitializeComponent();
             LoadQuestion();
+            ApplyTheme();
         }
 
         private void LoadQuestion()
         {
-            lblProgress.Text = $"{index + 1} / {questions.Length}";
-            lblQuestion.Text = questions[index];
+            SurveyQuestion question = surveySession.CurrentQuestion;
 
-            txtAnswer.Visible = false;
-            colorPanel.Visible = false;
+            lblProgress.Text = surveySession.ProgressText;
+            lblQuestion.Text = question.Text;
 
-            txtAnswer.Text = "";
+            txtAnswer.Visible = question.Type != QuestionType.Color;
+            colorPanel.Visible = question.Type == QuestionType.Color;
 
-            if (index == 0)
-            {
-                txtAnswer.Visible = true;
-                txtAnswer.PlaceholderText = "Введіть ім'я...";
+            txtAnswer.Text = question.Type == QuestionType.Color
+                ? string.Empty
+                : surveySession.GetCurrentAnswer();
+
+            txtAnswer.PlaceholderText = question.Placeholder;
+            colorPanel.SelectColor(surveySession.GetCurrentAnswer());
+
+            if (txtAnswer.Visible)
                 txtAnswer.Focus();
-            }
-            else if (index == 1)
-            {
-                txtAnswer.Visible = true;
-                txtAnswer.PlaceholderText = "Введіть вік...";
-                txtAnswer.Focus();
-            }
-            else if (index == 2)
-            {
-                colorPanel.Visible = true;
-            }
         }
 
         private void btnNext_Click(object sender, EventArgs e)
         {
             string answer = GetAnswer();
 
-            if (string.IsNullOrWhiteSpace(answer))
+            if (!AnswerValidator.Validate(surveySession.CurrentQuestion, answer, out string error))
             {
-                MessageBox.Show("Заповніть поле!");
+                MessageBox.Show(error);
                 return;
             }
 
-            answers += questions[index] + ": " + answer + Environment.NewLine;
+            surveySession.SaveCurrentAnswer(answer);
+            surveySession.MoveNext();
 
-            index++;
-
-            if (index < questions.Length)
-                LoadQuestion();
-            else
+            if (surveySession.IsFinished)
                 Finish();
+            else
+                LoadQuestion();
         }
 
         private void btnBack_Click(object sender, EventArgs e)
         {
-            if (index > 0)
-                index--;
-
+            SaveCurrentInput();
+            surveySession.MoveBack();
             LoadQuestion();
         }
 
         private string GetAnswer()
         {
-            if (index == 2)
-                return selectedColor;
+            if (surveySession.CurrentQuestion.Type == QuestionType.Color)
+                return colorPanel.SelectedColor;
 
-            return txtAnswer.Text;
+            return txtAnswer.Text.Trim();
         }
 
-        private void Color_Click(object sender, EventArgs e)
+        private void SaveCurrentInput()
         {
-            foreach (Control c in colorPanel.Controls)
-            {
-                if (c is Panel p)
-                    p.BorderStyle = BorderStyle.None;
-            }
+            string answer = GetAnswer();
 
-            Panel clicked = sender as Panel;
-            clicked.BorderStyle = BorderStyle.Fixed3D;
-
-            selectedColor = clicked.Tag.ToString();
+            if (!string.IsNullOrWhiteSpace(answer))
+                surveySession.SaveCurrentAnswer(answer);
         }
 
         private void btnTheme_Click(object sender, EventArgs e)
         {
-            darkMode = !darkMode;
-
-            if (darkMode)
-            {
-                this.BackColor = Color.FromArgb(30, 30, 30);
-                lblQuestion.ForeColor = Color.White;
-                lblProgress.ForeColor = Color.LightGray;
-            }
-            else
-            {
-                this.BackColor = Color.White;
-                lblQuestion.ForeColor = Color.Black;
-                lblProgress.ForeColor = Color.Gray;
-            }
+            themeManager.Toggle();
+            ApplyTheme();
         }
 
         private void txtAnswer_KeyPress(object sender, KeyPressEventArgs e)
         {
-            if (index == 1)
-            {
-                if (!char.IsDigit(e.KeyChar) && e.KeyChar != 8)
-                    e.Handled = true;
-            }
+            if (surveySession.CurrentQuestion.Type == QuestionType.Age)
+                AnswerValidator.AllowOnlyDigits(e);
         }
 
         private void Finish()
         {
-            string path = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
-                "survey_result.txt"
-            );
-
-            File.WriteAllText(path, answers);
+            string path = resultFileService.SaveToDesktop(surveySession.BuildResultText());
 
             MessageBox.Show("Готово!");
 
-            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+            resultFileService.Open(path);
 
             Application.Exit();
+        }
+
+        private void ApplyTheme()
+        {
+            AppTheme theme = themeManager.CurrentTheme;
+
+            BackColor = theme.FormBackColor;
+            lblQuestion.ForeColor = theme.QuestionColor;
+            lblProgress.ForeColor = theme.ProgressColor;
         }
     }
 }
